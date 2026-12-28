@@ -1,27 +1,28 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useUser, Character, Difficulty, Language } from '../contexts/UserContext';
+import { useUser, Character, Language } from '../contexts/UserContext';
+import { RIVALS } from '../utils/rivals';
 import { translations } from '../utils/translations';
 import Hero from './Hero';
+import Rival from './Rival';
 
 const LANGUAGES: [Language, string][] = [['sv', 'Svenska'], ['en', 'English']];
 const CHARACTERS: Character[] = ['wizard', 'knight', 'fairy'];
-const DIFFICULTIES: [Difficulty, string][] = [['easy', '3 + 4'], ['medium', '15 − 7'], ['hard', '6 × 8']];
 
 const Login: React.FC = () => {
-  const { user, login } = useUser();
+  const { user, isKnown, login } = useUser();
   const navigate = useNavigate();
   const [username, setUsername] = useState(user?.username ?? '');
   const [language, setLanguage] = useState<Language>(
     user?.language ?? (navigator.language.startsWith('sv') ? 'sv' : 'en')
   );
   const [character, setCharacter] = useState<Character>(user?.character ?? 'wizard');
-  const [difficulty, setDifficulty] = useState<Difficulty>(user?.difficulty ?? 'easy');
+  const [unlocked, setUnlocked] = useState(1);
   const t = translations[language];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    login({ username: username.trim(), language, character, difficulty });
+    login({ username: username.trim(), language, character }, unlocked);
     navigate('/game');
   };
 
@@ -80,24 +81,27 @@ const Login: React.FC = () => {
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend className="mb-1 text-lg font-semibold">{t.difficulty}</legend>
-          <div className="grid grid-cols-3 gap-3">
-            {DIFFICULTIES.map(([value, example]) => (
-              <label key={value} className="choice">
-                <input
-                  type="radio"
-                  name="difficulty"
-                  className="sr-only"
-                  checked={difficulty === value}
-                  onChange={() => setDifficulty(value)}
-                />
-                {t[value]}
-                <span className="font-normal">{example}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!isKnown(username.trim()) && (
+          <fieldset>
+            <legend className="mb-1 text-lg font-semibold">{t.firstRival}</legend>
+            <div className="grid grid-cols-3 gap-3">
+              {RIVALS.map(({ id, example }, i) => (
+                <label key={id} className="choice">
+                  <input
+                    type="radio"
+                    name="rival"
+                    className="sr-only"
+                    checked={unlocked === i + 1}
+                    onChange={() => setUnlocked(i + 1)}
+                  />
+                  <Rival rival={id} className="h-16" />
+                  {t[id]}
+                  <span className="font-normal">{example}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <button type="submit" className="btn w-full !bg-leaf py-3 text-2xl text-white">
           {t.start}

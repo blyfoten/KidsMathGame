@@ -1,34 +1,49 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { nextPace, RivalId, RIVALS, XP_PER_ANSWER } from '../utils/rivals';
 
 export type Language = 'en' | 'sv';
 export type Character = 'wizard' | 'knight' | 'fairy';
-export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Item = 'hat' | 'wand' | 'cape';
 
 export interface Profile {
   username: string;
   language: Language;
   character: Character;
-  difficulty: Difficulty;
 }
 
 export interface User extends Profile {
   score: number;
   items: Item[];
+  xp: number;
+  /** How many rivals can be fought, counted from the first. */
+  unlocked: number;
+  trophies: RivalId[];
+  /** Usual answer time in seconds against each rival. */
+  pace: Record<RivalId, number>;
 }
 
 interface UserContextType {
   user: User | null;
-  login: (profile: Profile) => void;
-  addCoins: (coins: number) => void;
+  isKnown: (username: string) => boolean;
+  login: (profile: Profile, unlocked: number) => void;
+  recordAnswer: (rival: RivalId, seconds: number, correct: boolean) => void;
+  winBattle: (rival: RivalId, coins: number) => void;
   buyItem: (item: Item, price: number) => void;
 }
 
 const CURRENT_KEY = 'kidsmath:current';
 const playerKey = (username: string) => `kidsmath:player:${username.toLowerCase()}`;
 
-const loadPlayer = (username: string): User | null =>
-  JSON.parse(localStorage.getItem(playerKey(username)) ?? 'null');
+const START_PACE = Object.fromEntries(RIVALS.map((r) => [r.id, r.startPace])) as User['pace'];
+
+const loadPlayer = (username: string): User | null => {
+  const saved = JSON.parse(localStorage.getItem(playerKey(username)) ?? 'null');
+  if (!saved) return null;
+  // Players saved before battles existed have a difficulty instead of unlocked rivals.
+  const { difficulty, ...player } = saved;
+  const unlocked = ['easy', 'medium', 'hard'].indexOf(difficulty) + 1;
+  return { xp: 0, unlocked, trophies: [], pace: START_PACE, ...player };
+};
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
@@ -44,13 +59,39 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.setItem(playerKey(user.username), JSON.stringify(user));
   }, [user]);
 
-  const login = (profile: Profile) => {
+  const isKnown = (username: string) => loadPlayer(username) !== null;
+
+  const login = (profile: Profile, unlocked: number) => {
     const saved = loadPlayer(profile.username);
-    setUser({ ...profile, score: saved?.score ?? 0, items: saved?.items ?? [] });
+    setUser({
+      ...(saved ?? { score: 0, items: [], xp: 0, unlocked, trophies: [], pace: START_PACE }),
+      ...profile,
+    });
   };
 
-  const addCoins = (coins: number) =>
-    setUser((u) => u && { ...u, score: u.score + coins });
+  const recordAnswer = (rival: RivalId, seconds: number, correct: boolean) =>
+    setUser(
+      (u) =>
+        u && {
+          ...u,
+          xp: u.xp + (correct ? XP_PER_ANSWER : 0),
+          pace: { ...u.pace, [rival]: nextPace(u.pace[rival], seconds) },
+        }
+    );
+
+  const winBattle = (rival: RivalId, coins: number) =>
+    setUser(
+      (u) =>
+        u && {
+          ...u,
+          score: u.score + coins,
+          trophies: u.trophies.includes(rival) ? u.trophies : [...u.trophies, rival],
+          unlocked: Math.min(
+            RIVALS.length,
+            Math.max(u.unlocked, RIVALS.findIndex((r) => r.id === rival) + 2)
+          ),
+        }
+    );
 
   const buyItem = (item: Item, price: number) =>
     setUser((u) =>
@@ -60,7 +101,7 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     );
 
   return (
-    <UserContext.Provider value={{ user, login, addCoins, buyItem }}>
+    <UserContext.Provider value={{ user, isKnown, login, recordAnswer, winBattle, buyItem }}>
       {children}
     </UserContext.Provider>
   );
