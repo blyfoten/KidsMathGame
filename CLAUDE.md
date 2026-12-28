@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-See @AGENTS.md for architecture, stack, commands, and known stubs.
+See @AGENTS.md for architecture, stack, commands, and hosting.
 
 ## Coding rules
 

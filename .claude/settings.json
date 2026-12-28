@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd /home/user/KidsMathGame && npm run lint 2>&1 | tail -30"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && npm run lint 2>&1 | tail -30"
           }
         ]
       }

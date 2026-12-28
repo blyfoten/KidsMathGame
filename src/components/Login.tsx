@@ -1,82 +1,109 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useUser } from '../contexts/UserContext';
-import { Smile } from 'lucide-react';
+import { useUser, Character, Difficulty, Language } from '../contexts/UserContext';
+import { translations } from '../utils/translations';
+import Hero from './Hero';
 
-interface LoginProps {
-  setIsLoggedIn: (value: boolean) => void;
-}
+const LANGUAGES: [Language, string][] = [['sv', 'Svenska'], ['en', 'English']];
+const CHARACTERS: Character[] = ['wizard', 'knight', 'fairy'];
+const DIFFICULTIES: [Difficulty, string][] = [['easy', '3 + 4'], ['medium', '15 − 7'], ['hard', '6 × 8']];
 
-const Login: React.FC<LoginProps> = ({ setIsLoggedIn }) => {
-  const [username, setUsername] = useState('');
-  const [language, setLanguage] = useState('');
-  const [character, setCharacter] = useState('');
-  const [difficulty, setDifficulty] = useState('');
+const Login: React.FC = () => {
+  const { user, login } = useUser();
   const navigate = useNavigate();
-  const { setUser } = useUser();
+  const [username, setUsername] = useState(user?.username ?? '');
+  const [language, setLanguage] = useState<Language>(
+    user?.language ?? (navigator.language.startsWith('sv') ? 'sv' : 'en')
+  );
+  const [character, setCharacter] = useState<Character>(user?.character ?? 'wizard');
+  const [difficulty, setDifficulty] = useState<Difficulty>(user?.difficulty ?? 'easy');
+  const t = translations[language];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setUser({ username, language, character, difficulty });
-    setIsLoggedIn(true);
+    login({ username: username.trim(), language, character, difficulty });
     navigate('/game');
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen">
-      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-lg shadow-lg max-w-md w-full">
-        <div className="flex items-center justify-center mb-6">
-          <Smile className="w-12 h-12 text-blue-500" />
-          <h2 className="text-3xl font-bold ml-2 text-blue-500">Math Fun!</h2>
-        </div>
-        <input
-          type="text"
-          placeholder="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          className="w-full p-2 mb-4 border rounded"
-          required
-        />
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          className="w-full p-2 mb-4 border rounded"
-          required
-        >
-          <option value="">Select Language</option>
-          <option value="en">English</option>
-          <option value="sv">Swedish</option>
-        </select>
-        <select
-          value={character}
-          onChange={(e) => setCharacter(e.target.value)}
-          className="w-full p-2 mb-4 border rounded"
-          required
-        >
-          <option value="">Select Character</option>
-          <option value="wizard">Wizard</option>
-          <option value="knight">Knight</option>
-          <option value="fairy">Fairy</option>
-        </select>
-        <select
-          value={difficulty}
-          onChange={(e) => setDifficulty(e.target.value)}
-          className="w-full p-2 mb-4 border rounded"
-          required
-        >
-          <option value="">Select Difficulty</option>
-          <option value="easy">Easy</option>
-          <option value="medium">Medium</option>
-          <option value="hard">Hard</option>
-        </select>
-        <button
-          type="submit"
-          className="w-full bg-blue-500 text-white p-2 rounded hover:bg-blue-600 transition duration-200"
-        >
-          Start Game
+    <main lang={language} className="mx-auto max-w-md px-4 py-6">
+      <h1 className="mb-5 text-center text-5xl font-bold">{t.title}</h1>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <fieldset>
+          <legend className="mb-1 text-lg font-semibold">{t.language}</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {LANGUAGES.map(([value, label]) => (
+              <label key={value} className="choice">
+                <input
+                  type="radio"
+                  name="language"
+                  className="sr-only"
+                  checked={language === value}
+                  onChange={() => setLanguage(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className="block text-lg font-semibold">
+          {t.name}
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="mt-1 w-full rounded-xl border-[3px] border-ink bg-white p-3 text-xl font-medium"
+            maxLength={20}
+            pattern=".*\S.*"
+            autoComplete="off"
+            required
+          />
+        </label>
+
+        <fieldset>
+          <legend className="mb-1 text-lg font-semibold">{t.character}</legend>
+          <div className="grid grid-cols-3 gap-3">
+            {CHARACTERS.map((value) => (
+              <label key={value} className="choice">
+                <input
+                  type="radio"
+                  name="character"
+                  className="sr-only"
+                  checked={character === value}
+                  onChange={() => setCharacter(value)}
+                />
+                <Hero character={value} mood={character === value ? 'happy' : 'neutral'} className="h-24" />
+                {t[value]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1 text-lg font-semibold">{t.difficulty}</legend>
+          <div className="grid grid-cols-3 gap-3">
+            {DIFFICULTIES.map(([value, example]) => (
+              <label key={value} className="choice">
+                <input
+                  type="radio"
+                  name="difficulty"
+                  className="sr-only"
+                  checked={difficulty === value}
+                  onChange={() => setDifficulty(value)}
+                />
+                {t[value]}
+                <span className="font-normal">{example}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <button type="submit" className="btn w-full !bg-leaf py-3 text-2xl text-white">
+          {t.start}
         </button>
       </form>
-    </div>
+    </main>
   );
 };
 

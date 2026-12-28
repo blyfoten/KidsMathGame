@@ -1,33 +1,24 @@
-import { Howl } from 'howler';
+// Sound effects are synthesised, so there are no audio files to host.
+let context: AudioContext | undefined;
 
-const backgroundMusic = new Howl({
-  src: ['https://example.com/background-music.mp3'],
-  loop: true,
-  volume: 0.5,
-});
+const playNotes = (frequencies: number[], length: number, type: OscillatorType, volume: number) => {
+  context ??= new AudioContext();
+  void context.resume();
+  frequencies.forEach((frequency, i) => {
+    const start = context!.currentTime + i * length;
+    const oscillator = context!.createOscillator();
+    const gain = context!.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + length * 1.5);
+    oscillator.connect(gain).connect(context!.destination);
+    oscillator.start(start);
+    oscillator.stop(start + length * 1.5);
+  });
+};
 
-const correctSound = new Howl({
-  src: ['https://example.com/correct-sound.mp3'],
-});
-
-const incorrectSound = new Howl({
-  src: ['https://example.com/incorrect-sound.mp3'],
-});
-
-const timerSound = new Howl({
-  src: ['https://example.com/timer-sound.mp3'],
-  loop: true,
-  volume: 0.3,
-});
-
-const celebrationSound = new Howl({
-  src: ['https://example.com/celebration-sound.mp3'],
-});
-
-export const playBackgroundMusic = () => backgroundMusic.play();
-export const stopBackgroundMusic = () => backgroundMusic.stop();
-export const playCorrectSound = () => correctSound.play();
-export const playIncorrectSound = () => incorrectSound.play();
-export const playTimerSound = () => timerSound.play();
-export const stopTimerSound = () => timerSound.stop();
-export const playCelebrationSound = () => celebrationSound.play();
+export const playCorrectSound = () => playNotes([523, 784], 0.12, 'triangle', 0.3);
+export const playIncorrectSound = () => playNotes([294, 220], 0.2, 'sine', 0.3);
+export const playTimerSound = () => playNotes([880], 0.06, 'sine', 0.1);
+export const playCelebrationSound = () => playNotes([523, 659, 784, 1047], 0.12, 'triangle', 0.3);

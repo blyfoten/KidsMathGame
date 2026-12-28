@@ -11,27 +11,28 @@ npm run lint     # ESLint
 npm run preview  # Preview production build
 ```
 
-No test framework configured. Verify correctness by running `npm run build` and `npm run lint`.
+No test framework configured. Verify correctness by running `npm run build`, `npm run lint` and `npx tsc -p tsconfig.app.json --noEmit` (the build does not type-check).
 
 ## Stack
 
-React 18 + TypeScript (strict) + Vite + Tailwind CSS + React Router v6 + Howler.js + Lucide React
+React 18 + TypeScript (strict) + Vite + Tailwind CSS + React Router v6 + Lucide React
 
 ## Architecture
 
 **Routing:** `App.tsx` defines three routes: `/login`, `/game`, `/store`.
 
-**State:** One React Context at `src/contexts/UserContext.tsx` holds the entire user profile — `username`, `language` (en/sv), `character` (wizard/knight/fairy), `difficulty` (easy/medium/hard), `score` (coins). Login writes; Game and Store read.
+**State:** `src/contexts/UserContext.tsx` holds the current player (profile, `score` in coins, owned `items`) and exposes `login`, `addCoins` and `buyItem`. Every change is saved to `localStorage` per player name, so siblings on one device keep separate coins. `/game` and `/store` redirect to `/login` when there is no player.
 
-**Game flow:** `Login.tsx` collects the profile and navigates to `/game`. `Game.tsx` generates addition questions (numbers 1–10), runs a 10-second countdown, scores answers (base 10 pts + time bonus), and supports voice input via the Web Speech API (language: `sv-SE` or `en-US` from context).
+**Game flow:** `Game.tsx` runs the round: question → answer or timeout → result → next question. Questions and time limits per difficulty live in `src/utils/questions.ts`. A correct answer earns 10 coins plus up to 10 for speed. Voice input uses the Web Speech API (`src/utils/speech.ts`), and its button is hidden in browsers without it.
 
-**Audio:** `src/utils/audio.ts` wraps Howler.js. All audio URLs are placeholders pointing to `example.com`.
+**Characters:** `Hero.tsx` draws all characters, moods and store items as one SVG. A new store item needs a drawing there, a price in `Store.tsx` and a name in `translations.ts`.
+
+**Text:** All UI text goes in `src/utils/translations.ts`, in both English and Swedish.
+
+**Audio:** `src/utils/audio.ts` synthesises sound effects with Web Audio; there are no audio files.
 
 **TypeScript config:** `tsconfig.json` uses project references — `tsconfig.app.json` for `src/`, `tsconfig.node.json` for the Vite config.
 
-## Known stubs (incomplete features)
+## Hosting
 
-- Store purchases use `alert()` — not implemented
-- `difficulty` in context is unused in question generation (always 1–10)
-- Audio URLs need real asset files
-- `Game.tsx` uses `eval()` for expression evaluation — replace before production
+`npm run build` outputs a static site in `dist/`. It must be served from the domain root, and unknown paths must fall back to `index.html` (client-side routing).
