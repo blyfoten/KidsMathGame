@@ -8,13 +8,16 @@ export type Slot = 'head' | 'hand' | 'back' | 'pet' | 'outfit' | 'treasure' | 'd
 
 export type Power = 'heart' | 'firstHit' | 'block' | 'streak' | 'heal' | 'start' | 'coins' | 'xp';
 
+export type Dance =
+  | 'noodleArms' | 'floss' | 'bodyWave' | 'fastFeet' | 'moonwalk' | 'backflip' | 'headSpin';
+
 export type Item =
   | 'hat' | 'viking' | 'wand' | 'guitar' | 'cape' | 'jetpack'
   | 'chick' | 'owl' | 'babyDragon'
   | 'fireRobe' | 'glasses' | 'royalArmour' | 'medal' | 'leafDress' | 'garland'
   | 'snowSuit' | 'scarf' | 'spaceSuit' | 'bell' | 'captainCoat' | 'parrot'
   | 'rainbowPaint' | 'powerHeart'
-  | 'jump' | 'wiggle' | 'spin' | 'robotDance' | 'moonwalk' | 'backflip';
+  | Dance;
 
 interface ItemInfo {
   slot: Slot;
@@ -51,25 +54,34 @@ export const ITEMS: Record<Item, ItemInfo> = {
   rainbowPaint: { slot: 'outfit', price: 80, character: 'robot' },
   powerHeart: { slot: 'treasure', price: 300, power: 'heart', character: 'robot' },
 
-  jump: { slot: 'dance', price: 40 },
-  wiggle: { slot: 'dance', price: 60 },
-  spin: { slot: 'dance', price: 100 },
-  robotDance: { slot: 'dance', price: 150 },
+  noodleArms: { slot: 'dance', price: 40 },
+  floss: { slot: 'dance', price: 60 },
+  bodyWave: { slot: 'dance', price: 100 },
+  fastFeet: { slot: 'dance', price: 150 },
   moonwalk: { slot: 'dance', price: 200 },
   backflip: { slot: 'dance', price: 300 },
+  headSpin: { slot: 'dance', price: 400 },
 };
 
-const DANCES: Partial<Record<Item, string>> = {
-  jump: 'motion-safe:animate-jump',
-  wiggle: 'motion-safe:animate-wiggle',
-  spin: 'motion-safe:animate-twirl',
-  robotDance: 'motion-safe:animate-robot',
-  moonwalk: 'motion-safe:animate-moonwalk',
-  backflip: 'motion-safe:animate-backflip',
-};
+export const danceOf = (items: Item[]) =>
+  items.find((item): item is Dance => ITEMS[item].slot === 'dance');
 
-/** The CSS class that makes a hero do its dance. */
-export const danceClass = (items: Item[]) => items.map((item) => DANCES[item]).find(Boolean) ?? '';
+/** Dances that were replaced, and what their owners have now. */
+const OLD_DANCES: Record<string, Dance> = {
+  jump: 'noodleArms',
+  wiggle: 'floss',
+  spin: 'bodyWave',
+  robotDance: 'fastFeet',
+};
+const withNewDances = (items: Item[]) => items.map((item) => OLD_DANCES[item] ?? item);
+
+export const heroesWithNewDances = (heroes: User['heroes']): User['heroes'] =>
+  Object.fromEntries(
+    Object.entries(heroes).map(([character, { xp, items, worn }]) => [
+      character,
+      { xp, items: withNewDances(items), worn: withNewDances(worn) },
+    ])
+  );
 
 const NEW_HERO: HeroProgress = { xp: 0, items: [], worn: [] };
 

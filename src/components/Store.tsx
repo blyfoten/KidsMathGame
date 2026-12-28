@@ -6,7 +6,6 @@ import { playCelebrationSound } from '../utils/audio';
 import {
   Character,
   CHARACTERS,
-  danceClass,
   hasCharacter,
   Item,
   ITEMS,
@@ -60,7 +59,7 @@ const Store: React.FC<{ user: User }> = ({ user }) => {
     const owned = items.includes(id);
     return (
       <li key={id} className="flex items-center gap-3 rounded-xl border-[3px] border-ink bg-white p-3">
-        <Hero character={user.character} items={[id]} className={`h-20 shrink-0 ${danceClass([id])}`} />
+        <Hero character={user.character} items={[id]} dancing className="h-20 shrink-0" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-xl font-semibold">{t[id]}</p>
           <p>{power ? t.powers[power] : slot === 'dance' ? t.whenYouWin : t.noPower}</p>
@@ -147,7 +146,9 @@ const Store: React.FC<{ user: User }> = ({ user }) => {
         items={worn}
         level={levelFor(xp)}
         mood="happy"
-        className={`mx-auto my-3 h-40 ${tab === 'dances' ? danceClass(worn) : ''}`}
+        dancing={tab === 'dances'}
+        music
+        className="mx-auto my-3 h-40"
       />
 
       <div className="mb-4 grid grid-cols-2 gap-2">

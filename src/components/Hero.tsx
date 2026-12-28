@@ -1,6 +1,7 @@
 import React from 'react';
-import type { Character, Item } from '../utils/catalogue';
+import { Character, danceOf, Item } from '../utils/catalogue';
 import { stageFor } from '../utils/rivals';
+import DancingHero from './DancingHero';
 import Star from './Star';
 
 interface HeroProps {
@@ -9,6 +10,10 @@ interface HeroProps {
   items?: Item[];
   level?: number;
   mood?: 'neutral' | 'happy' | 'sad';
+  /** Does the worn dance. */
+  dancing?: boolean;
+  /** Plays the music of the dance. */
+  music?: boolean;
   className?: string;
 }
 
@@ -39,6 +44,7 @@ const OUTFITS: Partial<Record<Item, string>> = {
   captainCoat: '#a8233c',
   rainbowPaint: '#ff8fb8',
 };
+const SKIN = '#ffe0c2';
 const FACE: Partial<Record<Character, string>> = { cat: '#ffd0a0', robot: '#dce6f2' };
 const MOUTH = {
   neutral: 'M53 67 Q60 71 67 67',
@@ -213,7 +219,7 @@ const Head = ({ character, stage }: { character: Character; stage: number }) => 
     {character === 'robot' ? (
       <rect x="33" y="36" width="54" height="50" rx="10" fill={FACE.robot} />
     ) : (
-      <circle cx="60" cy="62" r="25" fill={FACE[character] ?? '#ffe0c2'} />
+      <circle cx="60" cy="62" r="25" fill={FACE[character] ?? SKIN} />
     )}
 
     {character === 'fairy' && (
@@ -413,23 +419,30 @@ const Pet = ({ items }: { items: Item[] }) => (
   </>
 );
 
-const Hero: React.FC<HeroProps> = ({ character, items = [], level = 1, mood = 'neutral', className }) => {
+/** How high up the head reaches, without a bought hat. */
+const TOP: Record<Character, number> = {
+  wizard: 30, knight: 10, fairy: 15, ninja: 30, cat: 16, pirate: 28, robot: 8,
+};
+
+const Hero: React.FC<HeroProps> = ({
+  character,
+  items = [],
+  level = 1,
+  mood = 'neutral',
+  dancing = false,
+  music = false,
+  className,
+}) => {
   const stage = stageFor(level);
   const outfit = items.map((item) => OUTFITS[item]).find(Boolean);
   const body = outfit ?? (stage === 3 ? FINAL_BODY : BODY)[character];
   const arms = character === 'cat' ? BODY.cat : body;
+  const dance =
+    dancing && !matchMedia('(prefers-reduced-motion: reduce)').matches ? danceOf(items) : undefined;
 
-  return (
-    <svg
-      viewBox="0 0 120 150"
-      className={className}
-      aria-hidden="true"
-      stroke="#1f2a5c"
-      strokeWidth="3"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      <Behind character={character} stage={stage} />
+  const behind = <Behind character={character} stage={stage} />;
+  const back = (
+    <>
       {items.includes('cape') && (
         <g>
           <path d="M42 86 Q22 112 14 143 L106 143 Q98 112 78 86Z" fill="#d62839" />
@@ -448,13 +461,13 @@ const Hero: React.FC<HeroProps> = ({ character, items = [], level = 1, mood = 'n
           <path d="M20 108 H38 M82 108 H100" stroke="#d62839" strokeWidth="5" />
         </g>
       )}
-
-      <path d="M44 86 L76 86 L86 143 L34 143Z" fill={body} />
-      {outfit && <OutfitTrim items={items} />}
-      <path d="M44 94 L27 113 M76 94 L93 113" strokeWidth="9" />
-      <path d="M44 94 L27 113 M76 94 L93 113" stroke={arms} strokeWidth="4" />
-      {!outfit && <Front character={character} stage={stage} />}
-
+    </>
+  );
+  const robe = <path d="M44 86 L76 86 L86 143 L34 143Z" fill={body} />;
+  const trim = outfit && <OutfitTrim items={items} />;
+  const front = !outfit && <Front character={character} stage={stage} />;
+  const head = (
+    <>
       <Head character={character} stage={stage} />
       {character === 'ninja' && (
         <path d="M36 62 Q60 70 84 62 Q84 86 60 87 Q36 86 36 62Z" fill={stage === 3 ? '#7d1a2d' : '#343c63'} />
@@ -475,7 +488,6 @@ const Hero: React.FC<HeroProps> = ({ character, items = [], level = 1, mood = 'n
           <circle cx="69" cy="55" r="7" fill="#1f2a5c" />
         </g>
       )}
-
       {items.includes('hat') && (
         <g>
           <path d="M36 40 L66 3 L84 40Z" fill="#3b4fc4" />
@@ -494,17 +506,18 @@ const Hero: React.FC<HeroProps> = ({ character, items = [], level = 1, mood = 'n
       {!items.includes('hat') && !items.includes('viking') && (
         <Headwear character={character} stage={stage} />
       )}
-
-      <Extras character={character} stage={stage} />
-      <Treasure items={items} />
-      <Pet items={items} />
-      {items.includes('wand') && (
+    </>
+  );
+  const extras = <Extras character={character} stage={stage} />;
+  const treasure = <Treasure items={items} />;
+  const pet = <Pet items={items} />;
+  const wand = items.includes('wand') && (
         <g>
           <path d="M89 120 L104 86" strokeWidth="5" />
           <g strokeWidth="2"><Star x={106} y={80} size={1.1} /></g>
         </g>
-      )}
-      {items.includes('guitar') && (
+  );
+  const guitar = items.includes('guitar') && (
         <g transform="rotate(38 74 116)">
           <path d="M74 106 V68" strokeWidth="7" />
           <path d="M74 106 V68" stroke="#ffd9a0" strokeWidth="2.5" />
@@ -513,6 +526,53 @@ const Hero: React.FC<HeroProps> = ({ character, items = [], level = 1, mood = 'n
           <circle cx="74" cy="115" r="4" fill="#fff" strokeWidth="2" />
           <path d="M68 124 H80" strokeWidth="2.5" />
         </g>
+  );
+
+  return (
+    <svg
+      viewBox="0 0 120 150"
+      className={className}
+      overflow={dance && 'visible'}
+      aria-hidden="true"
+      stroke="#1f2a5c"
+      strokeWidth="3"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      {dance ? (
+        <DancingHero
+          key={dance}
+          character={character}
+          dance={dance}
+          music={music}
+          top={items.includes('hat') ? 3 : items.includes('viking') ? 10 : TOP[character]}
+          skin={FACE[character] ?? SKIN}
+          behind={behind}
+          back={back}
+          body={<>{robe}{trim}{front}</>}
+          head={<>{head}{items.includes('glasses') && treasure}</>}
+          overBody={<>{!items.includes('glasses') && treasure}{guitar}</>}
+          leftHand={character !== 'fairy' && extras}
+          rightHand={wand}
+          around={character === 'fairy' && extras}
+          pet={pet}
+        />
+      ) : (
+        <>
+          {behind}
+          {back}
+          {robe}
+          {trim}
+          <path d="M44 94 L27 113 M76 94 L93 113" strokeWidth="9" />
+          <path d="M44 94 L27 113 M76 94 L93 113" stroke={arms} strokeWidth="4" />
+          {front}
+          {head}
+          {extras}
+          {treasure}
+          {pet}
+          {wand}
+          {guitar}
+        </>
       )}
     </svg>
   );
