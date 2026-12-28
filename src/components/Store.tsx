@@ -147,6 +147,7 @@ const Store: React.FC<{ user: User }> = ({ user }) => {
         level={levelFor(xp)}
         mood="happy"
         dancing={tab === 'dances'}
+        music
         className="mx-auto my-3 h-40"
       />
 

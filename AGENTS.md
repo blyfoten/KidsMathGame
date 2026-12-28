@@ -31,7 +31,7 @@ React 18 + TypeScript (strict) + Vite + Tailwind CSS + React Router v6 + Lucide 
 
 **Text:** All UI text goes in `src/utils/translations.ts`, in both English and Swedish.
 
-**Audio:** `src/utils/audio.ts` synthesises sound effects with Web Audio; there are no audio files.
+**Audio:** `src/utils/audio.ts` synthesises sound effects with Web Audio, and plays the dance music from `public/audio/<dance>.mp3`. A dance follows the measured tempo of its file (`bpm` and `musicFrom` in `src/utils/dances.ts`).
 
 **TypeScript config:** `tsconfig.json` uses project references — `tsconfig.app.json` for `src/`, `tsconfig.node.json` for the Vite config.
 

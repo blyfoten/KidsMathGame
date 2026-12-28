@@ -244,6 +244,7 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, t
             level={level}
             mood={!result || result.blocked ? 'neutral' : result.hit ? 'happy' : 'sad'}
             dancing={won}
+            music
             className={`mx-auto ${won ? 'h-28' : 'h-20'} ${
               result && !result.hit && !result.blocked ? 'motion-safe:animate-shake' : ''
             }`}

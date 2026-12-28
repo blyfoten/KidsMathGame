@@ -1,10 +1,12 @@
 import React, { ReactNode, useEffect, useState } from 'react';
 import type { Character, Dance } from '../utils/catalogue';
-import { DANCES } from '../utils/dances';
+import { playMusic } from '../utils/audio';
+import { DANCES, LOOP_BEATS } from '../utils/dances';
 
 interface DancingHeroProps {
   character: Character;
   dance: Dance;
+  music: boolean;
   /** How high up the head or hat reaches. */
   top: number;
   skin: string;
@@ -54,9 +56,9 @@ const noodle = (from: number[], side: number, beat: number) => {
   return { d: `M${points.join('L')}`, end: points[18] };
 };
 
-const DancingHero: React.FC<DancingHeroProps> = ({ character, dance, top, skin, ...parts }) => {
+const DancingHero: React.FC<DancingHeroProps> = ({ character, dance, music, top, skin, ...parts }) => {
   const [beat, setBeat] = useState(0);
-  const { bpm, pose } = DANCES[dance];
+  const { bpm, musicFrom, pose } = DANCES[dance];
 
   useEffect(() => {
     const start = performance.now();
@@ -64,8 +66,17 @@ const DancingHero: React.FC<DancingHeroProps> = ({ character, dance, top, skin, 
       setBeat((Math.max(0, now - start) / 60000) * bpm);
       frame = requestAnimationFrame(next);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [bpm]);
+    const stopMusic = music
+      ? playMusic(`/audio/${dance}.mp3`, musicFrom, (LOOP_BEATS * 60) / bpm, start)
+      : () => {};
+    // The page is hidden when the phone is locked or another app is opened.
+    document.addEventListener('visibilitychange', stopMusic);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', stopMusic);
+      stopMusic();
+    };
+  }, [bpm, dance, music, musicFrom]);
 
   const p = pose(beat, top);
   const [hipX, hipY] = p.hip;

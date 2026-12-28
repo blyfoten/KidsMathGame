@@ -12,6 +12,8 @@ interface HeroProps {
   mood?: 'neutral' | 'happy' | 'sad';
   /** Does the worn dance. */
   dancing?: boolean;
+  /** Plays the music of the dance. */
+  music?: boolean;
   className?: string;
 }
 
@@ -428,6 +430,7 @@ const Hero: React.FC<HeroProps> = ({
   level = 1,
   mood = 'neutral',
   dancing = false,
+  music = false,
   className,
 }) => {
   const stage = stageFor(level);
@@ -541,6 +544,7 @@ const Hero: React.FC<HeroProps> = ({
           key={dance}
           character={character}
           dance={dance}
+          music={music}
           top={items.includes('hat') ? 3 : items.includes('viking') ? 10 : TOP[character]}
           skin={FACE[character] ?? SKIN}
           behind={behind}

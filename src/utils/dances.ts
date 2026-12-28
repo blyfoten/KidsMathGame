@@ -187,13 +187,24 @@ const headSpin = (beat: number, top: number) => {
   return { ...now, move: [now.move[0], now.move[1], 180 * (down + up)] };
 };
 
-/** The pose follows the beat; `top` is how high up the head or hat reaches. */
-export const DANCES: Record<Dance, { bpm: number; pose: (beat: number, top: number) => Pose }> = {
-  noodleArms: { bpm: 150, pose: noodleArms },
-  floss: { bpm: 190, pose: floss },
-  bodyWave: { bpm: 125, pose: bodyWave },
-  fastFeet: { bpm: 175, pose: fastFeet },
-  moonwalk: { bpm: 130, pose: moonwalk },
-  backflip: { bpm: 150, pose: backflip },
-  headSpin: { bpm: 150, pose: headSpin },
+interface DanceInfo {
+  /** The measured tempo of the music in public/audio, which has the name of the dance. */
+  bpm: number;
+  /** Seconds into the file, on a beat, where the tempo is steady from there on. */
+  musicFrom: number;
+  /** `top` is how high up the head or hat reaches. */
+  pose: (beat: number, top: number) => Pose;
+}
+
+/** Beats of music before it repeats. Every dance fits a whole number of times. */
+export const LOOP_BEATS = 32;
+
+export const DANCES: Record<Dance, DanceInfo> = {
+  noodleArms: { bpm: 180.04, musicFrom: 0.477, pose: noodleArms },
+  floss: { bpm: 179.98, musicFrom: 0.028, pose: floss },
+  bodyWave: { bpm: 108.94, musicFrom: 0.208, pose: bodyWave },
+  fastFeet: { bpm: 182.34, musicFrom: 0.288, pose: fastFeet },
+  moonwalk: { bpm: 113.4, musicFrom: 0.06, pose: moonwalk },
+  backflip: { bpm: 181.72, musicFrom: 0.128, pose: backflip },
+  headSpin: { bpm: 180.7, musicFrom: 8.04, pose: headSpin },
 };
