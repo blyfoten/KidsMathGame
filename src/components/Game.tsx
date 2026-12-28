@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { User } from '../contexts/UserContext';
 import { Coins, Lock, ShoppingBag, Trophy, Users } from 'lucide-react';
-import { RIVALS } from '../utils/rivals';
+import { EVOLVE_LEVELS, levelFor, RIVALS } from '../utils/rivals';
 import { translations } from '../utils/translations';
 import Hero from './Hero';
 import LevelBar from './LevelBar';
@@ -11,6 +11,8 @@ import Rival from './Rival';
 const Game: React.FC<{ user: User }> = ({ user }) => {
   const navigate = useNavigate();
   const t = translations[user.language];
+  const level = levelFor(user.xp);
+  const nextLook = EVOLVE_LEVELS.find((l) => l > level);
 
   return (
     <main className="mx-auto max-w-md px-4 py-4">
@@ -30,10 +32,15 @@ const Game: React.FC<{ user: User }> = ({ user }) => {
       </header>
 
       <div className="mt-4 flex items-center gap-4">
-        <Hero character={user.character} items={user.items} mood="happy" className="h-32 shrink-0" />
+        <Hero character={user.character} items={user.items} level={level} mood="happy" className="h-32 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-2xl font-bold">{user.username}</p>
           <LevelBar xp={user.xp} language={user.language} />
+          {nextLook && (
+            <p className="mt-1">
+              {t.nextLook} {nextLook}
+            </p>
+          )}
         </div>
       </div>
 
