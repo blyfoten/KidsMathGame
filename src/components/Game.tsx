@@ -1,208 +1,242 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useUser } from '../contexts/UserContext';
-import { Coins, ShoppingBag, Mic, MicOff } from 'lucide-react';
+import { useUser, User } from '../contexts/UserContext';
+import { Check, Coins, Delete, Mic, MicOff, ShoppingBag, Users } from 'lucide-react';
 import Confetti from 'react-confetti';
 import {
-  playBackgroundMusic,
-  stopBackgroundMusic,
   playCorrectSound,
   playIncorrectSound,
   playTimerSound,
-  stopTimerSound,
   playCelebrationSound,
 } from '../utils/audio';
+import { makeQuestion, SECONDS } from '../utils/questions';
+import { parseSpokenNumber, SpeechRecognitionApi } from '../utils/speech';
+import { translations } from '../utils/translations';
+import Hero from './Hero';
 
-const Game: React.FC = () => {
-  const { user } = useUser();
+interface Result {
+  correct: boolean;
+  message: string;
+  fast?: boolean;
+}
+
+const Game: React.FC<{ user: User }> = ({ user }) => {
+  const { addCoins } = useUser();
   const navigate = useNavigate();
-  const [question, setQuestion] = useState('');
+  const t = translations[user.language];
+  const totalSeconds = SECONDS[user.difficulty];
+
+  const [question, setQuestion] = useState(() => makeQuestion(user.difficulty));
   const [answer, setAnswer] = useState('');
-  const [score, setScore] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(10);
-  const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
-  const [celebration, setCelebration] = useState('');
-  const [showConfetti, setShowConfetti] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const [result, setResult] = useState<Result | null>(null);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
 
-  useEffect(() => {
-    generateQuestion();
-    playBackgroundMusic();
-    return () => {
-      stopBackgroundMusic();
-      stopTimerSound();
-      stopSpeechRecognition();
-    };
-  }, []);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prevTime) => {
-        if (prevTime <= 3 && prevTime > 0) {
-          playTimerSound();
-        }
-        if (prevTime <= 0) {
-          stopTimerSound();
-          handleSubmit();
-        }
-        return prevTime > 0 ? prevTime - 1 : 0;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [question]);
-
-  const generateQuestion = () => {
-    const num1 = Math.floor(Math.random() * 10) + 1;
-    const num2 = Math.floor(Math.random() * 10) + 1;
-    setQuestion(`${num1} + ${num2}`);
-    setAnswer('');
-    setTimeLeft(10);
-    setIsCorrect(null);
-    setCelebration('');
-    setShowConfetti(false);
-  };
-
-  const handleSubmit = () => {
-    const correctAnswer = eval(question);
-    if (parseInt(answer) === correctAnswer) {
-      const earnedPoints = Math.max(10, timeLeft * 10);
-      setScore(score + earnedPoints);
-      setIsCorrect(true);
-      playCorrectSound();
-      celebrateAnswer(timeLeft);
+  const submit = (value: number) => {
+    if (result) return;
+    if (value === question.answer) {
+      const speed = timeLeft / totalSeconds;
+      const praise = speed >= 0.8 ? 3 : speed >= 0.6 ? 2 : speed >= 0.4 ? 1 : 0;
+      const earned = 10 + Math.round(speed * 10);
+      addCoins(earned);
+      setResult({ correct: true, fast: praise >= 2, message: `${t.praise[praise]} +${earned}` });
+      (praise >= 2 ? playCelebrationSound : playCorrectSound)();
     } else {
-      setIsCorrect(false);
+      setResult({ correct: false, message: `${t.wrong} ${question.answer}` });
       playIncorrectSound();
-      setCelebration('Oops! Try again!');
-    }
-    setTimeout(generateQuestion, 3000);
-  };
-
-  const celebrateAnswer = (timeLeft: number) => {
-    if (timeLeft >= 8) {
-      setCelebration('Insane!');
-      setShowConfetti(true);
-      playCelebrationSound();
-    } else if (timeLeft >= 6) {
-      setCelebration('You rock!');
-      setShowConfetti(true);
-      playCelebrationSound();
-    } else if (timeLeft >= 4) {
-      setCelebration('Awesome!');
-    } else {
-      setCelebration('Good!');
     }
   };
 
-  const startSpeechRecognition = () => {
-    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.lang = user?.language === 'sv' ? 'sv-SE' : 'en-US';
-      recognitionRef.current.continuous = true;
-      recognitionRef.current.interimResults = false;
+  // Speech results arrive long after start(), so they need the latest submit.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
 
-      recognitionRef.current.onresult = (event) => {
-        const last = event.results.length - 1;
-        const number = event.results[last][0].transcript.trim();
-        if (/^\d+$/.test(number)) {
-          setAnswer(number);
-          setTimeout(() => {
-            handleSubmit();
-          }, 1000);
-        }
-      };
+  useEffect(() => {
+    if (result) return;
+    const timer = setTimeout(() => {
+      const next = timeLeft - 1;
+      setTimeLeft(next);
+      if (next === 0) {
+        setResult({ correct: false, message: `${t.timeUp} ${question.answer}` });
+        playIncorrectSound();
+      } else if (next <= 3) {
+        playTimerSound();
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [timeLeft, result, question, t]);
 
-      recognitionRef.current.onerror = (event) => {
-        console.error('Speech recognition error', event.error);
-        setIsListening(false);
-      };
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => {
+      setQuestion((q) => makeQuestion(user.difficulty, q.text));
+      setAnswer('');
+      setTimeLeft(totalSeconds);
+      setResult(null);
+    }, result.correct ? 1800 : 3500);
+    return () => clearTimeout(timer);
+  }, [result, user.difficulty, totalSeconds]);
 
-      recognitionRef.current.start();
-      setIsListening(true);
-    } else {
-      console.error('Speech recognition not supported');
-    }
-  };
+  useEffect(() => () => recognitionRef.current?.abort(), []);
 
-  const stopSpeechRecognition = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-    }
-  };
-
-  const toggleSpeechRecognition = () => {
+  const toggleListening = () => {
     if (isListening) {
-      stopSpeechRecognition();
-    } else {
-      startSpeechRecognition();
+      recognitionRef.current?.abort();
+      return;
     }
+    const recognition = new SpeechRecognitionApi!();
+    recognition.lang = user.language === 'sv' ? 'sv-SE' : 'en-US';
+    recognition.continuous = true;
+    recognition.onresult = (event) => {
+      const { transcript } = event.results[event.results.length - 1][0];
+      const number = parseSpokenNumber(transcript, user.language);
+      if (number !== null) {
+        setAnswer(String(number));
+        submitRef.current(number);
+      }
+    };
+    recognition.onend = () => setIsListening(false);
+    recognition.start();
+    recognitionRef.current = recognition;
+    setIsListening(true);
   };
+
+  const type = (digits: string) => {
+    if (!result) setAnswer(digits.replace(/\D/g, '').slice(0, 3));
+  };
+
+  // Keep focus in the answer box so a keyboard and the on-screen keys can be mixed.
+  const keepFocus = (e: React.PointerEvent) => e.preventDefault();
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-gradient-to-r from-pink-300 via-purple-300 to-indigo-300">
-      {showConfetti && <Confetti />}
-      <div className="bg-white p-8 rounded-lg shadow-lg max-w-md w-full text-center">
-        <h2 className="text-3xl font-bold mb-4 text-purple-600">Math Challenge</h2>
-        <p className="mb-2 text-lg">Welcome, {user?.username}! 🎉</p>
-        <p className="mb-4 text-md">Difficulty: {user?.difficulty} 🌟</p>
-        <div className="flex justify-between mb-4">
-          <div className="flex items-center">
-            <Coins className="w-6 h-6 text-yellow-500 mr-2" />
-            <span className="text-xl font-bold">{score}</span>
-          </div>
-          <button
-            onClick={() => navigate('/store')}
-            className="flex items-center bg-green-500 text-white px-4 py-2 rounded-full hover:bg-green-600 transition duration-200"
-          >
-            <ShoppingBag className="w-4 h-4 mr-2" />
-            Store
-          </button>
-        </div>
-        <div className="mb-6">
-          <p className="text-3xl font-bold mb-2">{question}</p>
-          <p className="text-lg">Time left: {timeLeft}s ⏳</p>
-          <div className="w-full bg-gray-200 rounded-full h-2.5 mt-2">
-            <div
-              className="bg-blue-600 h-2.5 rounded-full transition-all duration-200"
-              style={{ width: `${(timeLeft / 10) * 100}%` }}
-            ></div>
-          </div>
-        </div>
-        <div className="mb-4">
-          <input
-            type="number"
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-            className="w-full p-3 mb-4 border-2 border-purple-300 rounded-lg text-xl"
-            placeholder="Your answer"
-          />
-          <button
-            onClick={handleSubmit}
-            className="w-full bg-blue-500 text-white p-3 rounded-lg hover:bg-blue-600 transition duration-200 text-xl"
-          >
-            Submit
-          </button>
-        </div>
-        <button
-          onClick={toggleSpeechRecognition}
-          className={`w-full p-3 rounded-lg transition duration-200 text-xl flex items-center justify-center ${
-            isListening ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'
-          } text-white`}
-        >
-          {isListening ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-          {isListening ? 'Stop Voice Input' : 'Start Voice Input'}
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-4">
+      {result?.fast && <Confetti recycle={false} numberOfPieces={150} className="!fixed" />}
+
+      <header className="flex items-center justify-between gap-2">
+        <button onClick={() => navigate('/login')} className="btn" aria-label={t.changePlayer}>
+          <Users className="h-6 w-6" />
         </button>
-        {celebration && (
-          <p className={`mt-4 text-2xl font-bold ${isCorrect ? 'text-green-500' : 'text-red-500'}`}>
-            {celebration}
-          </p>
-        )}
+        <p className="flex items-center gap-2 text-2xl font-bold">
+          <Coins className="h-7 w-7 fill-sun" aria-hidden="true" />
+          {user.score}
+          <span className="sr-only">{t.coins}</span>
+        </p>
+        <button onClick={() => navigate('/store')} className="btn">
+          <ShoppingBag className="h-6 w-6" />
+          {t.store}
+        </button>
+      </header>
+
+      <div className="mt-3 flex items-end gap-3">
+        <div className="w-24 shrink-0 text-center">
+          <Hero
+            character={user.character}
+            items={user.items}
+            mood={!result ? 'neutral' : result.correct ? 'happy' : 'sad'}
+            className="mx-auto h-28"
+          />
+          <p className="truncate font-semibold">{user.username}</p>
+        </div>
+        <p
+          role="status"
+          className={`mb-8 min-h-[4.5rem] flex-1 content-center text-2xl font-bold leading-tight ${
+            result?.correct ? 'text-leaf' : 'text-pencil'
+          }`}
+        >
+          {result?.message}
+        </p>
       </div>
-    </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (answer) submit(parseInt(answer, 10));
+        }}
+        className="mt-2 flex flex-1 flex-col"
+      >
+        <div className="flex items-center justify-center gap-3 whitespace-nowrap text-5xl font-bold">
+          <label htmlFor="answer">
+            {question.text} =<span className="sr-only"> {t.answer}</span>
+          </label>
+          <input
+            id="answer"
+            value={answer}
+            onChange={(e) => type(e.target.value)}
+            inputMode="none"
+            autoComplete="off"
+            autoFocus
+            className="w-28 rounded-xl border-[3px] border-ink bg-white p-1 text-center"
+          />
+        </div>
+
+        {/* One square per second, emptied as time passes */}
+        <div className="my-5 flex gap-1" role="img" aria-label={`${timeLeft} ${t.timeLeft}`}>
+          {Array.from({ length: totalSeconds }, (_, i) => (
+            <span
+              key={i}
+              className={`h-4 flex-1 rounded-sm border-2 border-ink ${
+                i >= timeLeft ? 'bg-white opacity-30' : timeLeft <= 3 ? 'bg-pencil' : 'bg-sun'
+              }`}
+            />
+          ))}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+            <button
+              key={digit}
+              type="button"
+              onPointerDown={keepFocus}
+              onClick={() => type(answer + digit)}
+              className="btn h-14 text-3xl"
+            >
+              {digit}
+            </button>
+          ))}
+          <button
+            type="button"
+            onPointerDown={keepFocus}
+            onClick={() => type(answer.slice(0, -1))}
+            className="btn h-14 !bg-sky"
+            aria-label={t.erase}
+          >
+            <Delete className="h-8 w-8" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={keepFocus}
+            onClick={() => type(answer + '0')}
+            className="btn h-14 text-3xl"
+          >
+            0
+          </button>
+          <button
+            type="submit"
+            onPointerDown={keepFocus}
+            className="btn h-14 !bg-leaf text-white"
+            aria-label={t.submit}
+          >
+            <Check className="h-9 w-9" strokeWidth={3.5} />
+          </button>
+        </div>
+
+        {SpeechRecognitionApi && (
+          <button
+            type="button"
+            onPointerDown={keepFocus}
+            onClick={toggleListening}
+            aria-pressed={isListening}
+            className={`btn mt-4 w-full ${isListening ? '!bg-pencil text-white' : ''}`}
+          >
+            {isListening ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+            {isListening ? t.listening : t.speak}
+          </button>
+        )}
+      </form>
+    </main>
   );
 };
 
