@@ -3,6 +3,7 @@ import {
   Character,
   CHARACTERS,
   fromOldUnlocked,
+  heroesWithNewDances,
   Item,
   ITEMS,
   progressOf,
@@ -60,7 +61,8 @@ const NEW_PLAYER = { score: 0, heroes: {}, characters: [], unlocked: 1, stars: {
 
 const loadPlayer = (username: string): User | null => {
   const saved = JSON.parse(localStorage.getItem(playerKey(username)) ?? 'null');
-  if (!saved || saved.stars) return saved;
+  if (saved?.stars) return { ...saved, heroes: heroesWithNewDances(saved.heroes) };
+  if (!saved) return null;
 
   // Saved before star levels. The very first saves have a difficulty instead of unlocked rivals.
   const { difficulty, trophies = [], pace = {}, xp = 0, items, ...player } = saved;

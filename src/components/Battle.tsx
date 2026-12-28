@@ -9,7 +9,7 @@ import {
   playTimerSound,
   playCelebrationSound,
 } from '../utils/audio';
-import { danceClass, ITEMS, Power, progressOf } from '../utils/catalogue';
+import { ITEMS, Power, progressOf } from '../utils/catalogue';
 import { makeQuestion } from '../utils/questions';
 import {
   coinsForWin,
@@ -243,12 +243,9 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, t
             items={blockReady ? worn : worn.filter((item) => ITEMS[item].power !== 'block')}
             level={level}
             mood={!result || result.blocked ? 'neutral' : result.hit ? 'happy' : 'sad'}
-            className={`mx-auto h-20 ${
-              won
-                ? danceClass(worn)
-                : result && !result.hit && !result.blocked
-                  ? 'motion-safe:animate-shake'
-                  : ''
+            dancing={won}
+            className={`mx-auto ${won ? 'h-28' : 'h-20'} ${
+              result && !result.hit && !result.blocked ? 'motion-safe:animate-shake' : ''
             }`}
           />
           <p className="truncate font-semibold">{user.username}</p>
