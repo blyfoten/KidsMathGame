@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useUser, Item, User } from '../contexts/UserContext';
 import { ArrowLeft, Check, Coins } from 'lucide-react';
 import { playCelebrationSound } from '../utils/audio';
+import { levelFor } from '../utils/rivals';
 import { translations } from '../utils/translations';
 import Hero from './Hero';
 
@@ -32,7 +33,13 @@ const Store: React.FC<{ user: User }> = ({ user }) => {
       </header>
 
       <h1 className="mt-6 text-center text-4xl font-bold">{t.store}</h1>
-      <Hero character={user.character} items={user.items} mood="happy" className="mx-auto my-4 h-52" />
+      <Hero
+        character={user.character}
+        items={user.items}
+        level={levelFor(user.xp)}
+        mood="happy"
+        className="mx-auto my-4 h-52"
+      />
 
       <ul className="space-y-3">
         {ITEMS.map(({ id, price }) => {
@@ -44,6 +51,7 @@ const Store: React.FC<{ user: User }> = ({ user }) => {
             >
               <div>
                 <p className="text-xl font-semibold">{t[id]}</p>
+                <p>{t[`${id}Power`]}</p>
                 {!user.items.includes(id) && missing > 0 && (
                   <p>{missing} {t.needMore}</p>
                 )}

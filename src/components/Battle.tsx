@@ -16,6 +16,7 @@ import {
   levelFor,
   RivalId,
   RIVALS,
+  stageFor,
   strikeSeconds,
   XP_PER_ANSWER,
 } from '../utils/rivals';
@@ -32,12 +33,13 @@ interface BattleProps {
 
 interface Result {
   hit: boolean;
+  blocked?: boolean;
   message: string;
 }
 
-const Hearts = ({ left, label }: { left: number; label: string }) => (
+const Hearts = ({ left, max = HEARTS, label }: { left: number; max?: number; label: string }) => (
   <p className="flex justify-center gap-0.5" role="img" aria-label={`${left} ${label}`}>
-    {Array.from({ length: HEARTS }, (_, i) => (
+    {Array.from({ length: max }, (_, i) => (
       <Heart key={i} className={`h-5 w-5 ${i < left ? 'fill-pencil' : 'fill-white opacity-30'}`} />
     ))}
   </p>
@@ -47,18 +49,22 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
   const { recordAnswer, winBattle } = useUser();
   const navigate = useNavigate();
   const t = translations[user.language];
+  const level = levelFor(user.xp);
+  const heroMax = HEARTS + (user.items.includes('hat') ? 1 : 0);
 
   const [question, setQuestion] = useState(() => makeQuestion(rival));
   const [answer, setAnswer] = useState('');
-  const [totalSeconds, setTotalSeconds] = useState(() => strikeSeconds(user.pace[rival]));
+  const [totalSeconds, setTotalSeconds] = useState(() => strikeSeconds(user.pace[rival], user.items.length));
   const [timeLeft, setTimeLeft] = useState(totalSeconds);
   const [wrong, setWrong] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [heroHearts, setHeroHearts] = useState(HEARTS);
+  const [heroHearts, setHeroHearts] = useState(heroMax);
+  const [capeReady, setCapeReady] = useState(user.items.includes('cape'));
   const [rivalHearts, setRivalHearts] = useState(HEARTS);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [unlockedBefore] = useState(user.unlocked);
+  const [stageBefore] = useState(stageFor(level));
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const askedAt = useRef(performance.now());
@@ -77,16 +83,17 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
       playIncorrectSound();
       return;
     }
-    const heartsLeft = Math.max(0, rivalHearts - (doubleHit ? 2 : 1));
+    const wandHit = user.items.includes('wand') && rivalHearts === HEARTS;
+    const heartsLeft = Math.max(0, rivalHearts - (doubleHit ? 2 : 1) - (wandHit ? 1 : 0));
     const best = Math.max(bestStreak, streak + 1);
-    const levelUp = levelFor(user.xp + XP_PER_ANSWER) > levelFor(user.xp);
+    const levelUp = levelFor(user.xp + XP_PER_ANSWER) > level;
     recordAnswer(rival, (performance.now() - askedAt.current) / 1000, true);
     setRivalHearts(heartsLeft);
     setStreak(streak + 1);
     setBestStreak(best);
     setResult({
       hit: true,
-      message: `${doubleHit ? t.hitDouble : t.hit}${levelUp ? ` ${t.levelUp}` : ''}`,
+      message: `${wandHit ? t.wandHit : doubleHit ? t.hitDouble : t.hit}${levelUp ? ` ${t.levelUp}` : ''}`,
     });
     if (heartsLeft === 0) {
       winBattle(rival, coinsForWin(best));
@@ -97,8 +104,14 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
 
   const strike = () => {
     recordAnswer(rival, totalSeconds, false);
-    setHeroHearts(heroHearts - 1);
     setStreak(0);
+    if (capeReady) {
+      setCapeReady(false);
+      setResult({ hit: false, blocked: true, message: `${t.blocked} ${question.answer}` });
+      playTimerSound();
+      return;
+    }
+    setHeroHearts(heroHearts - 1);
     setResult({ hit: false, message: `${t.struck} ${question.answer}` });
     if (heroHearts === 1) recognitionRef.current?.abort();
     playIncorrectSound();
@@ -124,7 +137,7 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
     return () => clearTimeout(timer);
   }, [timeLeft, result]);
 
-  const nextSeconds = strikeSeconds(user.pace[rival]);
+  const nextSeconds = strikeSeconds(user.pace[rival], user.items.length);
   useEffect(() => {
     if (!result || over) return;
     const timer = setTimeout(() => {
@@ -191,7 +204,7 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
           </button>
         )}
         <p className="whitespace-nowrap text-xl font-bold">
-          {t.level} {levelFor(user.xp)}
+          {t.level} {level}
         </p>
       </header>
 
@@ -199,17 +212,18 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
         <div>
           <Hero
             character={user.character}
-            items={user.items}
-            mood={!result ? 'neutral' : result.hit ? 'happy' : 'sad'}
-            className={`mx-auto h-20 ${result && !result.hit ? 'motion-safe:animate-shake' : ''}`}
+            items={capeReady ? user.items : user.items.filter((item) => item !== 'cape')}
+            level={level}
+            mood={!result || result.blocked ? 'neutral' : result.hit ? 'happy' : 'sad'}
+            className={`mx-auto h-20 ${result && !result.hit && !result.blocked ? 'motion-safe:animate-shake' : ''}`}
           />
           <p className="truncate font-semibold">{user.username}</p>
-          <Hearts left={heroHearts} label={t.hearts} />
+          <Hearts left={heroHearts} max={heroMax} label={t.hearts} />
         </div>
         <div>
           <Rival
             rival={rival}
-            mood={!result ? 'neutral' : result.hit ? 'sad' : 'happy'}
+            mood={!result || result.blocked ? 'neutral' : result.hit ? 'sad' : 'happy'}
             className={`mx-auto h-20 ${result?.hit ? 'motion-safe:animate-shake' : ''}`}
           />
           <p className="font-semibold">{t[rival]}</p>
@@ -232,6 +246,9 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
             {t.bestStreak}: {bestStreak}
           </p>
           <LevelBar xp={user.xp} language={user.language} />
+          {stageFor(level) > stageBefore && (
+            <p className="text-xl font-bold text-leaf">{t.evolved}</p>
+          )}
           {newRival && (
             <p className="text-xl font-bold text-leaf">
               {t.unlockedNow} {t[newRival]}
@@ -255,7 +272,7 @@ const Fight: React.FC<BattleProps & { onAgain: () => void }> = ({ user, rival, o
           <p
             role="status"
             className={`h-8 text-center text-xl font-bold ${
-              result?.hit ? 'text-leaf' : result || wrong ? 'text-pencil' : ''
+              result?.hit || result?.blocked ? 'text-leaf' : result || wrong ? 'text-pencil' : ''
             }`}
           >
             {result?.message ?? (wrong ? t.wrong : t.battleStart)}
