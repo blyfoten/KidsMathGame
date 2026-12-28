@@ -4,7 +4,7 @@ import Battle from './components/Battle';
 import Game from './components/Game';
 import Store from './components/Store';
 import { UserProvider, useUser } from './contexts/UserContext';
-import { RIVALS } from './utils/rivals';
+import { RIVALS, TIERS } from './utils/rivals';
 
 function AppRoutes() {
   const { user } = useUser();
@@ -14,9 +14,15 @@ function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/game" element={user ? <Game user={user} /> : <Navigate to="/login" />} />
       {user &&
-        RIVALS.slice(0, user.unlocked).map(({ id }) => (
-          <Route key={id} path={`/battle/${id}`} element={<Battle key={id} user={user} rival={id} />} />
-        ))}
+        RIVALS.slice(0, user.unlocked).flatMap(({ id }) =>
+          TIERS.filter((tier) => tier <= (user.stars[id] ?? 0) + 1).map((tier) => (
+            <Route
+              key={`${id}${tier}`}
+              path={`/battle/${id}/${tier}`}
+              element={<Battle key={`${id}${tier}`} user={user} rival={id} tier={tier} />}
+            />
+          ))
+        )}
       <Route path="/store" element={user ? <Store user={user} /> : <Navigate to="/login" />} />
       <Route path="*" element={<Navigate to={user ? '/game' : '/login'} />} />
     </Routes>
