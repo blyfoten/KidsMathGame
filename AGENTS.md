@@ -36,3 +36,5 @@ React 18 + TypeScript (strict) + Vite + Tailwind CSS + React Router v6 + Lucide 
 ## Hosting
 
 `npm run build` outputs a static site in `dist/`. It must be served from the domain root, and unknown paths must fall back to `index.html` (client-side routing).
+
+Live at <https://kidsmath.cfor.se>, on the home server `forslunds` in `~/git/KidsMathGame`. `docker-compose.yml` serves `dist/` with nginx on `172.17.0.1:3140`, and `cfor-infra/nginx_conf/kidsmath.conf` proxies to it. To update, run `git pull && npm ci && npm run build` there; restart the container only if `nginx.conf` changed.

@@ -1,0 +1,10 @@
+services:
+  kidsmath:
+    image: nginx:alpine
+    container_name: kidsmath
+    restart: unless-stopped
+    ports:
+      - "172.17.0.1:3140:80"
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
