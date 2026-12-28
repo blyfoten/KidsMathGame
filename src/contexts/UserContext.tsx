@@ -1,9 +1,17 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { nextPace, RivalId, RIVALS, XP_PER_ANSWER } from '../utils/rivals';
+import {
+  Character,
+  CHARACTERS,
+  fromOldUnlocked,
+  Item,
+  ITEMS,
+  progressOf,
+  Stars,
+  wear,
+} from '../utils/catalogue';
+import { nextPace, paceKey, RivalId, RIVALS, startPaceFor, Tier, unlockedUpTo } from '../utils/rivals';
 
 export type Language = 'en' | 'sv';
-export type Character = 'wizard' | 'knight' | 'fairy';
-export type Item = 'hat' | 'wand' | 'cape';
 
 export interface Profile {
   username: string;
@@ -11,38 +19,62 @@ export interface Profile {
   character: Character;
 }
 
+/** Every character levels up and collects gear on its own. */
+export interface HeroProgress {
+  xp: number;
+  /** Bought items. */
+  items: Item[];
+  worn: Item[];
+}
+
 export interface User extends Profile {
   score: number;
-  items: Item[];
-  xp: number;
+  heroes: Partial<Record<Character, HeroProgress>>;
+  /** Bought characters; free and earned ones are not listed. */
+  characters: Character[];
   /** How many rivals can be fought, counted from the first. */
   unlocked: number;
-  trophies: RivalId[];
-  /** Usual answer time in seconds against each rival. */
-  pace: Record<RivalId, number>;
+  /** Highest star level won against each rival. */
+  stars: Stars;
+  /** Usual answer time in seconds, by paceKey. */
+  pace: Record<string, number>;
 }
 
 interface UserContextType {
   user: User | null;
-  isKnown: (username: string) => boolean;
+  findPlayer: (username: string) => User | null;
   login: (profile: Profile, unlocked: number) => void;
-  recordAnswer: (rival: RivalId, seconds: number, correct: boolean) => void;
-  winBattle: (rival: RivalId, coins: number) => void;
-  buyItem: (item: Item, price: number) => void;
+  recordAnswer: (rival: RivalId, tier: Tier, seconds: number, xp: number) => void;
+  winBattle: (rival: RivalId, tier: Tier, coins: number) => void;
+  buyItem: (item: Item) => void;
+  toggleItem: (item: Item) => void;
+  buyCharacter: (character: Character) => void;
+  chooseCharacter: (character: Character) => void;
 }
 
 const CURRENT_KEY = 'kidsmath:current';
 const playerKey = (username: string) => `kidsmath:player:${username.toLowerCase()}`;
 
-const START_PACE = Object.fromEntries(RIVALS.map((r) => [r.id, r.startPace])) as User['pace'];
+const NEW_PLAYER = { score: 0, heroes: {}, characters: [], unlocked: 1, stars: {}, pace: {} };
+
 
 const loadPlayer = (username: string): User | null => {
   const saved = JSON.parse(localStorage.getItem(playerKey(username)) ?? 'null');
-  if (!saved) return null;
-  // Players saved before battles existed have a difficulty instead of unlocked rivals.
-  const { difficulty, ...player } = saved;
-  const unlocked = ['easy', 'medium', 'hard'].indexOf(difficulty) + 1;
-  return { xp: 0, unlocked, trophies: [], pace: START_PACE, ...player };
+  if (!saved || saved.stars) return saved;
+
+  // Saved before star levels. The very first saves have a difficulty instead of unlocked rivals.
+  const { difficulty, trophies = [], pace = {}, xp = 0, items, ...player } = saved;
+  const unlocked = player.unlocked ?? ['easy', 'medium', 'hard'].indexOf(difficulty) + 1;
+  return {
+    ...NEW_PLAYER,
+    ...player,
+    heroes: { [player.character]: { xp, items, worn: items } },
+    unlocked: fromOldUnlocked(unlocked),
+    stars: Object.fromEntries(trophies.map((rival: RivalId) => [rival, 1])),
+    pace: Object.fromEntries(
+      Object.entries(pace).map(([rival, seconds]) => [paceKey(rival as RivalId, 1), seconds])
+    ),
+  };
 };
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
@@ -52,56 +84,79 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     loadPlayer(localStorage.getItem(CURRENT_KEY) ?? '')
   );
 
-  // Each player keeps their own coins and items on this device.
+  // Each player keeps their own progress on this device.
   useEffect(() => {
     if (!user) return;
     localStorage.setItem(CURRENT_KEY, user.username);
     localStorage.setItem(playerKey(user.username), JSON.stringify(user));
   }, [user]);
 
-  const isKnown = (username: string) => loadPlayer(username) !== null;
+  const update = (change: (u: User) => Partial<User>) =>
+    setUser((u) => u && { ...u, ...change(u) });
 
-  const login = (profile: Profile, unlocked: number) => {
-    const saved = loadPlayer(profile.username);
-    setUser({
-      ...(saved ?? { score: 0, items: [], xp: 0, unlocked, trophies: [], pace: START_PACE }),
-      ...profile,
+  const withProgress = (u: User, change: Partial<HeroProgress>) => ({
+    heroes: { ...u.heroes, [u.character]: { ...progressOf(u), ...change } },
+  });
+
+  const login = (profile: Profile, unlocked: number) =>
+    setUser({ ...(loadPlayer(profile.username) ?? { ...NEW_PLAYER, unlocked }), ...profile });
+
+  const recordAnswer = (rival: RivalId, tier: Tier, seconds: number, xp: number) =>
+    update((u) => {
+      const key = paceKey(rival, tier);
+      const pace = nextPace(u.pace[key] ?? startPaceFor(rival, tier), seconds);
+      return { ...withProgress(u, { xp: progressOf(u).xp + xp }), pace: { ...u.pace, [key]: pace } };
     });
-  };
 
-  const recordAnswer = (rival: RivalId, seconds: number, correct: boolean) =>
-    setUser(
-      (u) =>
-        u && {
-          ...u,
-          xp: u.xp + (correct ? XP_PER_ANSWER : 0),
-          pace: { ...u.pace, [rival]: nextPace(u.pace[rival], seconds) },
-        }
-    );
+  const winBattle = (rival: RivalId, tier: Tier, coins: number) =>
+    update((u) => ({
+      score: u.score + coins,
+      stars: { ...u.stars, [rival]: Math.max(u.stars[rival] ?? 0, tier) },
+      unlocked: Math.min(RIVALS.length, Math.max(u.unlocked, unlockedUpTo(rival) + 1)),
+    }));
 
-  const winBattle = (rival: RivalId, coins: number) =>
-    setUser(
-      (u) =>
-        u && {
-          ...u,
-          score: u.score + coins,
-          trophies: u.trophies.includes(rival) ? u.trophies : [...u.trophies, rival],
-          unlocked: Math.min(
-            RIVALS.length,
-            Math.max(u.unlocked, RIVALS.findIndex((r) => r.id === rival) + 2)
-          ),
-        }
-    );
+  const buyItem = (item: Item) =>
+    update((u) => {
+      const { items, worn } = progressOf(u);
+      if (u.score < ITEMS[item].price || items.includes(item)) return {};
+      return {
+        score: u.score - ITEMS[item].price,
+        ...withProgress(u, { items: [...items, item], worn: wear(worn, item) }),
+      };
+    });
 
-  const buyItem = (item: Item, price: number) =>
-    setUser((u) =>
-      u && u.score >= price && !u.items.includes(item)
-        ? { ...u, score: u.score - price, items: [...u.items, item] }
-        : u
-    );
+  const toggleItem = (item: Item) =>
+    update((u) => {
+      const { worn } = progressOf(u);
+      return withProgress(u, {
+        worn: worn.includes(item) ? worn.filter((i) => i !== item) : wear(worn, item),
+      });
+    });
+
+  const buyCharacter = (character: Character) =>
+    update((u) => {
+      const price = CHARACTERS[character].price ?? 0;
+      return u.score >= price && !u.characters.includes(character)
+        ? { score: u.score - price, characters: [...u.characters, character], character }
+        : {};
+    });
+
+  const chooseCharacter = (character: Character) => update(() => ({ character }));
 
   return (
-    <UserContext.Provider value={{ user, isKnown, login, recordAnswer, winBattle, buyItem }}>
+    <UserContext.Provider
+      value={{
+        user,
+        findPlayer: loadPlayer,
+        login,
+        recordAnswer,
+        winBattle,
+        buyItem,
+        toggleItem,
+        buyCharacter,
+        chooseCharacter,
+      }}
+    >
       {children}
     </UserContext.Provider>
   );

@@ -1,28 +1,32 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useUser, Character, Language } from '../contexts/UserContext';
-import { RIVALS } from '../utils/rivals';
+import { useUser, Language } from '../contexts/UserContext';
+import { Character, CHARACTERS, hasCharacter, progressOf } from '../utils/catalogue';
+import { FIRST_RIVALS, levelFor, RIVALS, unlockedUpTo } from '../utils/rivals';
 import { translations } from '../utils/translations';
 import Hero from './Hero';
 import Rival from './Rival';
 
 const LANGUAGES: [Language, string][] = [['sv', 'Svenska'], ['en', 'English']];
-const CHARACTERS: Character[] = ['wizard', 'knight', 'fairy'];
 
 const Login: React.FC = () => {
-  const { user, isKnown, login } = useUser();
+  const { user, findPlayer, login } = useUser();
   const navigate = useNavigate();
   const [username, setUsername] = useState(user?.username ?? '');
   const [language, setLanguage] = useState<Language>(
     user?.language ?? (navigator.language.startsWith('sv') ? 'sv' : 'en')
   );
-  const [character, setCharacter] = useState<Character>(user?.character ?? 'wizard');
-  const [unlocked, setUnlocked] = useState(1);
+  const [picked, setPicked] = useState<Character | null>(null);
+  const [firstRival, setFirstRival] = useState(FIRST_RIVALS[0]);
+  const player = findPlayer(username.trim());
+  const characters = (Object.keys(CHARACTERS) as Character[]).filter((c) => hasCharacter(c, player));
+  const character =
+    picked && characters.includes(picked) ? picked : (player?.character ?? characters[0]);
   const t = translations[language];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    login({ username: username.trim(), language, character }, unlocked);
+    login({ username: username.trim(), language, character }, unlockedUpTo(firstRival));
     navigate('/game');
   };
 
@@ -65,34 +69,40 @@ const Login: React.FC = () => {
         <fieldset>
           <legend className="mb-1 text-lg font-semibold">{t.character}</legend>
           <div className="grid grid-cols-3 gap-3">
-            {CHARACTERS.map((value) => (
+            {characters.map((value) => (
               <label key={value} className="choice">
                 <input
                   type="radio"
                   name="character"
                   className="sr-only"
                   checked={character === value}
-                  onChange={() => setCharacter(value)}
+                  onChange={() => setPicked(value)}
                 />
-                <Hero character={value} mood={character === value ? 'happy' : 'neutral'} className="h-24" />
+                <Hero
+                  character={value}
+                  items={player ? progressOf(player, value).worn : []}
+                  level={player ? levelFor(progressOf(player, value).xp) : 1}
+                  mood={character === value ? 'happy' : 'neutral'}
+                  className="h-24"
+                />
                 {t[value]}
               </label>
             ))}
           </div>
         </fieldset>
 
-        {!isKnown(username.trim()) && (
+        {!player && (
           <fieldset>
             <legend className="mb-1 text-lg font-semibold">{t.firstRival}</legend>
             <div className="grid grid-cols-3 gap-3">
-              {RIVALS.map(({ id, example }, i) => (
+              {RIVALS.filter(({ id }) => FIRST_RIVALS.includes(id)).map(({ id, example }) => (
                 <label key={id} className="choice">
                   <input
                     type="radio"
                     name="rival"
                     className="sr-only"
-                    checked={unlocked === i + 1}
-                    onChange={() => setUnlocked(i + 1)}
+                    checked={firstRival === id}
+                    onChange={() => setFirstRival(id)}
                   />
                   <Rival rival={id} className="h-16" />
                   {t[id]}
